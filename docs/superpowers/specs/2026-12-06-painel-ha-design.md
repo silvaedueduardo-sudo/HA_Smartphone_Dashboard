@@ -53,7 +53,7 @@ Ambos já têm debloat feito e acesso por adb a partir do PC do Eduardo.
 - A app não guarda nem conhece a palavra-passe: o login é feito uma vez, na página do HA dentro da app, e fica memorizado pela própria página.
 
 ### 5.1.2 Modo escuro
-- Campo `tema` no ficheiro: `"escuro"`, `"claro"` ou `"auto"` (escuro no período noturno do horário, claro no resto).
+- Campo `tema` no ficheiro: `"escuro"`, `"claro"` ou `"auto"`. Em `"auto"`, a app usa o sensor de luz: escuro abaixo de 15 lux, claro acima de 30 lux, sem mudar entre os dois (para não alternar). Sem sensor de luz, `"auto"` fica claro. (Decisão do Claude: escuro "no período desligado" nunca se veria, porque nesse período o ecrã está apagado.)
 - No dashboard do HA, o tema é aplicado pela preferência de tema que o próprio HA guarda no browser (a mesma que se escolhe no Perfil do HA, em "este dispositivo"). A app escreve essa preferência antes de carregar a página e recarrega-a quando o tema muda.
 - Os ecrãs da própria app (erro de ligação, menu, diagnóstico) seguem o mesmo tema.
 
@@ -151,7 +151,7 @@ Mínimo, só para o essencial:
 
 | Abordagem | Prós | Contras | Decisão |
 |:--|:--|:--|:--|
-| **App nativa (Kotlin), compilada no GitHub** | Controlo total; código e histórico no GitHub do Eduardo; cada alteração gera APK automaticamente | Precisa de conta GitHub ligada ao Claude | **Escolhida** |
+| **App nativa (Java), compilada no GitHub** | Controlo total; código e histórico no GitHub do Eduardo; cada alteração gera APK automaticamente | Precisa de conta GitHub ligada ao Claude | **Escolhida** |
 | App nativa compilada no PC (Android Studio) | Sem GitHub | Vários GB de instalação; cada alteração obriga o Eduardo a compilar | Rejeitada |
 | Manter o Fully Kiosk PLUS | Pronto já | Fechado, licença, não é "dele" | Rejeitada (contra o porquê) |
 | FreeKiosk (open source) | Grátis | Exige Android 8+; nenhum dos telemóveis serve | Rejeitada |
@@ -178,6 +178,7 @@ O meio de ligação (servidor HTTP local na app, MQTT ou webhook do HA) decide-s
 
 ## 11. Deixado a quem programa
 
+- Linguagem: Java (decisão do Claude: permite correr os testes da lógica fora do Android, sem as ferramentas de Kotlin).
 - Estrutura interna do código, nomes de classes, ritmo de leitura dos sensores.
 - Algoritmo exato de suavização do brilho (dentro dos limites da secção 5.3).
 - Aspeto do ecrã de erro e do menu local (simples e legível).
