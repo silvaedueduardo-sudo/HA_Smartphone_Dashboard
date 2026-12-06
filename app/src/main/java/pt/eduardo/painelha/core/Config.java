@@ -28,8 +28,7 @@ public final class Config {
     int antiQueimaMinutos = 2;
     boolean proximidadeAtivo = false;
     ProximityMode proximidadeModo = ProximityMode.WAVE;
-    boolean sempreLigado = true;
-    int desligarSemToqueMinutos = 5;
+    int apagarAposSegundos = 0;
     String pin = "1234";
     int releituraSegundos = 60;
 
@@ -54,8 +53,8 @@ public final class Config {
     public int antiQueimaMinutos() { return antiQueimaMinutos; }
     public boolean proximidadeAtivo() { return proximidadeAtivo; }
     public ProximityMode proximidadeModo() { return proximidadeModo; }
-    public boolean sempreLigado() { return sempreLigado; }
-    public int desligarSemToqueMinutos() { return desligarSemToqueMinutos; }
+    /** Segundos sem toques até apagar o ecrã; 0 = nunca (sempre ligado). */
+    public int apagarAposSegundos() { return apagarAposSegundos; }
     public String pin() { return pin; }
     public int releituraSegundos() { return releituraSegundos; }
 
@@ -78,7 +77,7 @@ public final class Config {
                 && acordarToqueMinutos == c.acordarToqueMinutos && antiQueimaAtivo == c.antiQueimaAtivo
                 && antiQueimaPixeis == c.antiQueimaPixeis && antiQueimaMinutos == c.antiQueimaMinutos
                 && proximidadeAtivo == c.proximidadeAtivo && proximidadeModo == c.proximidadeModo
-                && sempreLigado == c.sempreLigado && desligarSemToqueMinutos == c.desligarSemToqueMinutos
+                && apagarAposSegundos == c.apagarAposSegundos
                 && pin.equals(c.pin) && releituraSegundos == c.releituraSegundos;
     }
 

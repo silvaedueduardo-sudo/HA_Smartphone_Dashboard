@@ -15,8 +15,7 @@
     "acordar_toque_minutos": 2
   },
   "anti_queima": { "ativo": true, "pixeis": 8, "minutos": 2 },
-  "sempre_ligado": true,
-  "desligar_sem_toque_minutos": 5,
+  "apagar_apos_segundos": 0,
   "proximidade": { "ativo": false, "modo": "acenar" },
   "pin": "1234",
   "dispositivos": {

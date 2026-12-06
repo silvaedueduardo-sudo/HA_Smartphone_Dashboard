@@ -57,10 +57,11 @@ Ambos já têm debloat feito e acesso por adb a partir do PC do Eduardo.
 - No dashboard do HA, o tema é aplicado pela preferência de tema que o próprio HA guarda no browser (a mesma que se escolhe no Perfil do HA, em "este dispositivo"). A app escreve essa preferência antes de carregar a página e recarrega-a quando o tema muda.
 - Os ecrãs da própria app (erro de ligação, menu, diagnóstico) seguem o mesmo tema.
 
-### 5.2 Ecrã sempre ligado (opcional)
-- `sempre_ligado: true` (por defeito): enquanto está "ligado", a app impede o ecrã de apagar (sem depender das definições do Android).
-- `sempre_ligado: false`: o ecrã apaga ao fim de `desligar_sem_toque_minutos` (por defeito 5) sem toques. Volta a ligar com o botão de ligar ou com um aceno no sensor de proximidade (5.7).
+### 5.2 Ecrã sempre ligado ou apagar sem toques
+- `apagar_apos_segundos: 0` (por defeito): enquanto está "ligado", a app impede o ecrã de apagar.
+- `apagar_apos_segundos: N`: o ecrã apaga ao fim de N segundos sem toques. Volta a ligar com um aceno (5.7), com o botão de ligar ou, no ecrã preto sem administrador, com um toque.
 - A rede Wi-Fi mantém-se ativa com o ecrã apagado, para o painel voltar logo atualizado.
+- (Alterado a 2026-12-06 a pedido do Eduardo: substitui `sempre_ligado` + `desligar_sem_toque_minutos`.)
 
 ### 5.3 Brilho automático
 - Lê o sensor de luz (lux) do telemóvel.
@@ -133,7 +134,9 @@ Ambos já têm debloat feito e acesso por adb a partir do PC do Eduardo.
 - Campos em falta usam os valores por defeito acima.
 
 ### 6.3 Menu local (no telemóvel)
-Mínimo, só para o essencial:
+Secção "Neste telemóvel" (pedido do Eduardo, 2026-12-06): proximidade (desligada / acenar / tapado) e apagar após X segundos sem toques. Estas escolhas ficam guardadas no telemóvel e mandam por cima do config.json (ordem: geral → dispositivo → telemóvel); "Repor valores do ficheiro" apaga-as.
+
+Resto do menu:
 - endereço do ficheiro de configuração (para o primeiro arranque ou se o IP do HA mudar);
 - botão "recarregar configuração";
 - ecrã de diagnóstico: versão da app, última leitura do ficheiro e erros, lux atual e brilho aplicado, estado do horário, administrador ativo ou não, bloqueio do Android ativo ou não;

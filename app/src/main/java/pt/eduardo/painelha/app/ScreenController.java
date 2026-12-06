@@ -35,7 +35,7 @@ import pt.eduardo.painelha.core.WaveDetector;
  */
 public final class ScreenController implements SensorEventListener {
 
-    private static final long TICK_MS = 15_000L;
+    private static final long TICK_MS = 1_000L;
 
     private final MainActivity activity;
     private final BrightnessController brightness;
@@ -94,6 +94,7 @@ public final class ScreenController implements SensorEventListener {
 
     public void apply(Config c) {
         config = c;
+        alarmDirty = true;
         if (c.proximidadeAtivo()) {
             registerProximity();
         } else {
@@ -151,18 +152,20 @@ public final class ScreenController implements SensorEventListener {
         boolean scheduleOff = config.horarioAtivo() && Schedule.isOff(config.periodos(), dow, minute);
 
         if (!scheduleInitialized || scheduleOff != lastScheduleOff) {
+            alarmDirty = true;
             userOverride = null;
             lastScheduleOff = scheduleOff;
             scheduleInitialized = true;
         }
 
         long idleMs = SystemClock.elapsedRealtime() - lastTouchMillis;
+        long idleLimitMs = config.apagarAposSegundos() * 1000L;
         if (Boolean.TRUE.equals(userOverride)) {
-            int limit = scheduleOff ? config.acordarToqueMinutos()
-                    : (config.sempreLigado() ? -1 : config.desligarSemToqueMinutos());
-            if (limit < 0 || idleMs >= limit * 60_000L) userOverride = null;
+            long limit = scheduleOff ? config.acordarToqueMinutos() * 60_000L
+                    : (idleLimitMs > 0 ? idleLimitMs : -1);
+            if (limit < 0 || idleMs >= limit) userOverride = null;
         }
-        boolean idleExpired = !config.sempreLigado() && idleMs >= config.desligarSemToqueMinutos() * 60_000L;
+        boolean idleExpired = idleLimitMs > 0 && idleMs >= idleLimitMs;
         boolean covered = config.proximidadeAtivo() && config.proximidadeModo() == ProximityMode.COVER && coverCovered;
 
         boolean want = ScreenDecider.shouldBeOn(config.ecra(), scheduleOff, covered, userOverride, idleExpired);
@@ -171,8 +174,13 @@ public final class ScreenController implements SensorEventListener {
         } else {
             turnOff();
         }
-        scheduleAlarm(dow, minute);
+        if (alarmDirty) {
+            alarmDirty = false;
+            scheduleAlarm(dow, minute);
+        }
     }
+
+    private boolean alarmDirty = true;
 
     private void turnOn() {
         wanted = true;

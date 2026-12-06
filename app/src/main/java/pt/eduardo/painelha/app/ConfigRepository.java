@@ -31,6 +31,7 @@ public final class ConfigRepository {
     static final String PREFS = "painel";
     static final String KEY_LAST_CONFIG = "last_config";
     static final String KEY_CONFIG_URL = "config_url";
+    static final String KEY_LOCAL = "local_overrides";
     static final String DEFAULT_CONFIG_URL = "http://192.168.1.134:8123/local/painel/config.json";
 
     private final SharedPreferences prefs;
@@ -45,8 +46,29 @@ public final class ConfigRepository {
 
     public ConfigRepository(Context context) {
         prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String saved = prefs.getString(KEY_LAST_CONFIG, null);
-        current = saved == null ? Config.defaults() : ConfigParser.parse(saved, Build.MODEL).config();
+        lastBody = prefs.getString(KEY_LAST_CONFIG, null);
+        current = parseCurrent().config();
+    }
+
+    private volatile String lastBody;
+
+    private ParseResult parseCurrent() {
+        return ConfigParser.parse(lastBody == null ? "{}" : lastBody, Build.MODEL, localOverrides());
+    }
+
+    /** Escolhas feitas no menu deste telemóvel (JSON); mandam por cima do config.json. */
+    public String localOverrides() {
+        return prefs.getString(KEY_LOCAL, "");
+    }
+
+    /** Guarda as escolhas locais (ou "" para voltar ao ficheiro) e aplica já. */
+    public void setLocalOverrides(String json) {
+        prefs.edit().putString(KEY_LOCAL, json == null ? "" : json).apply();
+        ParseResult r = parseCurrent();
+        if (!r.config().equals(current)) {
+            current = r.config();
+            if (listener != null) listener.onConfigChanged(current);
+        }
     }
 
     public Config current() { return current; }
@@ -115,13 +137,14 @@ public final class ConfigRepository {
                 return;
             }
             String body = readAll(conn.getInputStream());
-            ParseResult r = ConfigParser.parse(body, Build.MODEL);
+            ParseResult r = ConfigParser.parse(body, Build.MODEL, localOverrides());
             if (!r.ok()) {
                 lastError = join(r.errors()) + " (a manter a última configuração válida)";
                 return;
             }
             lastError = join(r.errors());
             prefs.edit().putString(KEY_LAST_CONFIG, body).apply();
+            lastBody = body;
             if (!r.config().equals(current)) {
                 current = r.config();
                 final Config c = current;

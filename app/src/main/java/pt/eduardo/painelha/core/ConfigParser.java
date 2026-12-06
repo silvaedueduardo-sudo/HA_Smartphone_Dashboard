@@ -27,6 +27,14 @@ public final class ConfigParser {
     private ConfigParser() {}
 
     public static ParseResult parse(String json, String deviceModel) {
+        return parse(json, deviceModel, null);
+    }
+
+    /**
+     * Como parse(json, deviceModel), mas aplica por cima as escolhas feitas no próprio
+     * telemóvel (localOverrides, JSON com a mesma estrutura). Ordem: geral, dispositivo, local.
+     */
+    public static ParseResult parse(String json, String deviceModel, String localOverrides) {
         List<String> errors = new ArrayList<>();
         JsonElement root;
         try {
@@ -48,6 +56,18 @@ public final class ConfigParser {
                 merge(obj, override.getAsJsonObject());
             }
         }
+        if (localOverrides != null && !localOverrides.trim().isEmpty()) {
+            try {
+                JsonElement local = JsonParser.parseString(localOverrides);
+                if (local.isJsonObject()) {
+                    merge(obj, local.getAsJsonObject());
+                } else {
+                    errors.add("Definições do telemóvel inválidas; ignoradas.");
+                }
+            } catch (JsonParseException e) {
+                errors.add("Definições do telemóvel inválidas; ignoradas.");
+            }
+        }
 
         Reader r = new Reader(obj, errors);
         Config c = new Config();
@@ -58,8 +78,7 @@ public final class ConfigParser {
                 new ThemeMode[] {ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.AUTO});
         c.recarregarHoras = r.integer("recarregar_horas", c.recarregarHoras, 0);
         c.releituraSegundos = r.integer("releitura_segundos", c.releituraSegundos, 10);
-        c.sempreLigado = r.bool("sempre_ligado", c.sempreLigado);
-        c.desligarSemToqueMinutos = r.integer("desligar_sem_toque_minutos", c.desligarSemToqueMinutos, 1);
+        c.apagarAposSegundos = r.integer("apagar_apos_segundos", c.apagarAposSegundos, 0);
         c.pin = r.string("pin", c.pin);
 
         Reader brilho = r.child("brilho");

@@ -15,6 +15,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -22,6 +24,10 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
+import com.google.gson.JsonObject;
+
+import pt.eduardo.painelha.core.Config;
+import pt.eduardo.painelha.core.ProximityMode;
 import pt.eduardo.painelha.core.Version;
 
 /** Menu local: endereço da configuração, administrador, saída e diagnóstico. */
@@ -30,6 +36,8 @@ public class SettingsActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView diagnostics;
     private EditText urlField;
+    private RadioGroup proximityGroup;
+    private EditText offSecondsField;
     private boolean dark;
     private int fg;
 
@@ -51,6 +59,29 @@ public class SettingsActivity extends Activity {
         box.setBackgroundColor(bg);
 
         box.addView(label("Painel HA " + Version.NAME, 24));
+        box.addView(label("Neste telemóvel", 20));
+        box.addView(label("O que escolher aqui manda neste telemóvel, por cima do config.json.", 14));
+        Config cfg = main.config();
+        box.addView(label("Proximidade (passar a mão à frente do topo do ecrã):", 16));
+        proximityGroup = new RadioGroup(this);
+        proximityGroup.addView(radio(1, "Desligada"));
+        proximityGroup.addView(radio(2, "Acenar: passar a mão liga/apaga o ecrã"));
+        proximityGroup.addView(radio(3, "Tapado: apagado enquanto estiver tapado"));
+        proximityGroup.check(!cfg.proximidadeAtivo() ? 1 : (cfg.proximidadeModo() == ProximityMode.WAVE ? 2 : 3));
+        box.addView(proximityGroup);
+        box.addView(label("Apagar o ecrã após X segundos sem toques (0 = nunca):", 16));
+        offSecondsField = new EditText(this);
+        offSecondsField.setInputType(InputType.TYPE_CLASS_NUMBER);
+        offSecondsField.setText(String.valueOf(cfg.apagarAposSegundos()));
+        offSecondsField.setTextColor(fg);
+        box.addView(offSecondsField);
+        box.addView(button("Guardar neste telemóvel", v -> saveLocal()));
+        box.addView(button("Repor valores do ficheiro", v -> {
+            MainActivity m = MainActivity.current();
+            if (m != null) m.repository().setLocalOverrides("");
+            recreate();
+        }));
+
         box.addView(label("Endereço do ficheiro de configuração:", 16));
         urlField = new EditText(this);
         urlField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -124,12 +155,44 @@ public class SettingsActivity extends Activity {
                         ? String.format(Locale.ROOT, "%.0f lux", b.currentLux()) : "não existe")
                 .append("\nBrilho aplicado: ").append(b.currentPercent()).append(" %")
                 .append("\nTema: ").append(m.isDark() ? "escuro" : "claro")
+                .append("\nApagar sem toques: ").append(m.config().apagarAposSegundos() == 0
+                        ? "nunca" : m.config().apagarAposSegundos() + " s")
+                .append("\nDefinições deste telemóvel: ").append(repo.localOverrides().isEmpty()
+                        ? "nenhuma (segue o ficheiro)" : repo.localOverrides())
                 .append("\n").append(s.stateSummary())
                 .append("\nAdministrador: ").append(s.isAdminActive() ? "ativo" : "INATIVO — o horário só escurece o ecrã")
                 .append("\nBloqueio do Android: ").append(secure
                         ? "ATIVO — desativa-o (Definições → Ecrã de bloqueio → Nenhum) para o ecrã acordar direto no painel"
                         : "desligado");
         diagnostics.setText(sb.toString());
+    }
+
+    private void saveLocal() {
+        MainActivity m = MainActivity.current();
+        if (m == null) return;
+        int seconds;
+        try {
+            seconds = Math.max(0, Integer.parseInt(offSecondsField.getText().toString().trim()));
+        } catch (NumberFormatException e) {
+            seconds = 0;
+        }
+        JsonObject local = new JsonObject();
+        local.addProperty("apagar_apos_segundos", seconds);
+        JsonObject prox = new JsonObject();
+        int checked = proximityGroup.getCheckedRadioButtonId();
+        prox.addProperty("ativo", checked != 1);
+        prox.addProperty("modo", checked == 3 ? "tapado" : "acenar");
+        local.add("proximidade", prox);
+        m.repository().setLocalOverrides(local.toString());
+        refreshSoon();
+    }
+
+    private RadioButton radio(int id, String text) {
+        RadioButton r = new RadioButton(this);
+        r.setId(id);
+        r.setText(text);
+        r.setTextColor(fg);
+        return r;
     }
 
     private TextView label(String text, int sizeSp) {

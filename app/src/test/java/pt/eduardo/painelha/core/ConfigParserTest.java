@@ -79,16 +79,53 @@ public class ConfigParserTest {
     @Test
     public void newScreenFields() {
         Config d = ConfigParser.parse("{}", "X").config();
-        assertTrue(d.sempreLigado());
-        assertEquals(5, d.desligarSemToqueMinutos());
+        assertEquals(0, d.apagarAposSegundos());
         assertEquals(ProximityMode.WAVE, d.proximidadeModo());
         assertFalse(d.proximidadeAtivo());
 
         Config c = ConfigParser.parse(
-                "{\"sempre_ligado\":false,\"proximidade\":{\"ativo\":true,\"modo\":\"tapado\"}}", "X").config();
-        assertFalse(c.sempreLigado());
+                "{\"apagar_apos_segundos\":30,\"proximidade\":{\"ativo\":true,\"modo\":\"tapado\"}}", "X").config();
+        assertEquals(30, c.apagarAposSegundos());
         assertEquals(ProximityMode.COVER, c.proximidadeModo());
         assertTrue(c.proximidadeAtivo());
+
+        ParseResult negative = ConfigParser.parse("{\"apagar_apos_segundos\":-5}", "X");
+        assertEquals(0, negative.config().apagarAposSegundos());
+        assertEquals(1, negative.errors().size());
+    }
+
+    @Test
+    public void localOverridesWinOverFileAndDevice() {
+        String file = "{\"apagar_apos_segundos\":60,\"proximidade\":{\"ativo\":false},"
+                + "\"dispositivos\":{\"ZTE BLADE A512\":{\"apagar_apos_segundos\":90}}}";
+        String local = "{\"apagar_apos_segundos\":15,\"proximidade\":{\"ativo\":true,\"modo\":\"tapado\"}}";
+        Config c = ConfigParser.parse(file, "ZTE BLADE A512", local).config();
+        assertEquals(15, c.apagarAposSegundos());
+        assertTrue(c.proximidadeAtivo());
+        assertEquals(ProximityMode.COVER, c.proximidadeModo());
+    }
+
+    @Test
+    public void localOverridePartialKeepsFileValues() {
+        String file = "{\"proximidade\":{\"ativo\":true,\"modo\":\"tapado\"},\"pin\":\"4321\"}";
+        Config c = ConfigParser.parse(file, "X", "{\"proximidade\":{\"modo\":\"acenar\"}}").config();
+        assertTrue(c.proximidadeAtivo());
+        assertEquals(ProximityMode.WAVE, c.proximidadeModo());
+        assertEquals("4321", c.pin());
+    }
+
+    @Test
+    public void brokenLocalOverridesAreIgnored() {
+        ParseResult r = ConfigParser.parse("{\"apagar_apos_segundos\":60}", "X", "{nope");
+        assertTrue(r.ok());
+        assertEquals(60, r.config().apagarAposSegundos());
+        assertEquals(1, r.errors().size());
+    }
+
+    @Test
+    public void brokenFileStaysNotOkWithLocalOverrides() {
+        ParseResult r = ConfigParser.parse("{oops", "X", "{\"apagar_apos_segundos\":20}");
+        assertFalse(r.ok());
     }
 
     @Test

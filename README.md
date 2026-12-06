@@ -54,8 +54,7 @@ campos que quer mudar; os outros ficam com o valor por defeito.
 | `tema` | `"escuro"` | `"escuro"`, `"claro"` ou `"auto"` (escuro quando a sala está às escuras: abaixo de 15 lux; claro acima de 30 lux) |
 | `recarregar_horas` | `12` | Recarrega a página de X em X horas (`0` = nunca) |
 | `releitura_segundos` | `60` | De quanto em quanto tempo relê este ficheiro (mínimo 10) |
-| `sempre_ligado` | `true` | Com `false`, o ecrã apaga ao fim de `desligar_sem_toque_minutos` sem toques |
-| `desligar_sem_toque_minutos` | `5` | Ver acima |
+| `apagar_apos_segundos` | `0` | Apaga o ecrã ao fim de X segundos sem toques; `0` = nunca (sempre ligado). Volta a ligar com um aceno, um toque (ecrã preto) ou o botão de ligar |
 | `brilho.automatico` | `true` | Usa o sensor de luz; sem sensor ou com `false` usa `brilho.fixo` |
 | `brilho.curva` | `[[0,5],[10,15],[100,40],[500,80],[2000,100]]` | Pontos `[lux, %]`, lux crescente, % de 0 a 100 |
 | `brilho.fixo` | `60` | Brilho (%) quando não é automático |
@@ -75,7 +74,13 @@ erro no diagnóstico.
 
 ## 5. Menu do painel
 
-Manter o dedo **5 segundos no canto superior esquerdo** e introduzir o PIN. No menu:
+Manter o dedo **5 segundos no canto superior esquerdo** e introduzir o PIN.
+
+Secção **Neste telemóvel**: proximidade (desligada / acenar / tapado) e apagar o ecrã após
+X segundos sem toques. O que se escolhe aqui manda nesse telemóvel, por cima do
+`config.json`; "Repor valores do ficheiro" volta a deixar o ficheiro mandar.
+
+Resto do menu:
 endereço do ficheiro de configuração, recarregar, administrador, sair do modo painel,
 e o diagnóstico (lux, brilho, estado do ecrã, erros da configuração, administrador,
 bloqueio do Android).
