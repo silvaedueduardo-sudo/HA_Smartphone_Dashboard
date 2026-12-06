@@ -7,6 +7,6 @@ import org.junit.Test;
 public class VersionTest {
     @Test
     public void nameIsSet() {
-        assertEquals("0.3.0", Version.NAME);
+        assertEquals("0.3.1", Version.NAME);
     }
 }

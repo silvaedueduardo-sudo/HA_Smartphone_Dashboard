@@ -23,6 +23,7 @@ import android.view.WindowManager;
 import java.util.Calendar;
 
 import pt.eduardo.painelha.core.Config;
+import pt.eduardo.painelha.core.FlapGuard;
 import pt.eduardo.painelha.core.ProximityMode;
 import pt.eduardo.painelha.core.Schedule;
 import pt.eduardo.painelha.core.ScreenDecider;
@@ -48,10 +49,13 @@ public final class ScreenController implements SensorEventListener {
     private final WifiManager.WifiLock wifiLock;
     private final PowerManager.WakeLock cpuLock;
     private final WaveDetector wave = new WaveDetector();
+    private final FlapGuard guard = new FlapGuard(6, 30_000L, 600_000L);
+    private static final long SENSOR_SETTLE_MS = 2_000L;
 
     private Config config;
     private Boolean userOverride;
     private boolean coverCovered;
+    private long settleUntil = Long.MIN_VALUE;
     private boolean lastScheduleOff;
     private boolean scheduleInitialized;
     private long lastTouchMillis = SystemClock.elapsedRealtime();
@@ -72,8 +76,9 @@ public final class ScreenController implements SensorEventListener {
         wifiLock = wifi == null ? null : wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "painel:wifi");
         cpuLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "painel:proximidade");
 
+        // FLAG_TURN_SCREEN_ON não fica permanente: com ele, o Android reacendia o ecrã
+        // logo a seguir a cada lockNow(). Só é usado no instante em que a app acorda o ecrã.
         activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
     }
 
@@ -133,6 +138,10 @@ public final class ScreenController implements SensorEventListener {
         StringBuilder sb = new StringBuilder();
         sb.append("Ecrã: ").append(wanted ? "ligado" : "desligado");
         if (softOff) sb.append(" (ecrã preto: falta o administrador)");
+        if (guard.tripped(SystemClock.elapsedRealtime())) {
+            sb.append("\nPROTEÇÃO ANTI-CICLO ATIVA: o ecrã mudou de estado demasiadas vezes; "
+                    + "proximidade ignorada e sem apagar a sério durante 10 min.");
+        }
         sb.append("\nHorário: ").append(lastScheduleOff ? "período desligado" : "período ligado");
         sb.append("\nEscolha manual: ").append(userOverride == null ? "nenhuma"
                 : (userOverride ? "ligar" : "desligar"));
@@ -166,7 +175,9 @@ public final class ScreenController implements SensorEventListener {
             if (limit < 0 || idleMs >= limit) userOverride = null;
         }
         boolean idleExpired = idleLimitMs > 0 && idleMs >= idleLimitMs;
-        boolean covered = config.proximidadeAtivo() && config.proximidadeModo() == ProximityMode.COVER && coverCovered;
+        boolean covered = config.proximidadeAtivo() && config.proximidadeModo() == ProximityMode.COVER
+                && coverCovered && SystemClock.elapsedRealtime() >= settleUntil
+                && !guard.tripped(SystemClock.elapsedRealtime());
 
         boolean want = ScreenDecider.shouldBeOn(config.ecra(), scheduleOff, covered, userOverride, idleExpired);
         if (want) {
@@ -191,9 +202,13 @@ public final class ScreenController implements SensorEventListener {
             brightness.setForcedMinimum(false);
         }
         if (!power.isInteractive()) {
+            settle(SystemClock.elapsedRealtime());
+            activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
             PowerManager.WakeLock wl = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                     | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE, "painel:acordar");
             wl.acquire(3000);
+            ui.removeCallbacks(clearTurnOn);
+            ui.postDelayed(clearTurnOn, 3000);
         }
     }
 
@@ -201,7 +216,8 @@ public final class ScreenController implements SensorEventListener {
         wanted = false;
         activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (!power.isInteractive()) return;
-        if (isAdminActive()) {
+        settle(SystemClock.elapsedRealtime());
+        if (isAdminActive() && !guard.tripped(SystemClock.elapsedRealtime())) {
             if (softOff) {
                 softOff = false;
                 blackout.setVisibility(View.GONE);
@@ -250,10 +266,11 @@ public final class ScreenController implements SensorEventListener {
 
     @Override
     public void onSensorChanged(SensorEvent event) {
-        if (config == null) return;
+        if (config == null || guard.tripped(SystemClock.elapsedRealtime())) return;
         boolean covered = event.values[0] < event.sensor.getMaximumRange();
         if (config.proximidadeModo() == ProximityMode.COVER) {
             coverCovered = covered;
+            if (SystemClock.elapsedRealtime() < settleUntil) return;
             if (!covered) lastTouchMillis = SystemClock.elapsedRealtime();
             evaluate();
         } else if (wave.onProximity(covered, SystemClock.elapsedRealtime())) {
@@ -270,6 +287,9 @@ public final class ScreenController implements SensorEventListener {
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            long now = SystemClock.elapsedRealtime();
+            guard.onScreenChange(now);
+            settle(now);
             if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) && !wanted) {
                 // Ligado pelo botão de ligar durante um período desligado.
                 userOverride = Boolean.TRUE;
@@ -281,6 +301,19 @@ public final class ScreenController implements SensorEventListener {
                 userOverride = Boolean.FALSE;
                 evaluate();
             }
+        }
+    };
+
+    /** Depois de cada mudança de ecrã, os sinais do sensor de proximidade são ignorados uns segundos. */
+    private void settle(long now) {
+        settleUntil = Math.max(settleUntil, now + SENSOR_SETTLE_MS);
+        wave.suppress(now, SENSOR_SETTLE_MS);
+    }
+
+    private final Runnable clearTurnOn = new Runnable() {
+        @Override
+        public void run() {
+            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
     };
 
