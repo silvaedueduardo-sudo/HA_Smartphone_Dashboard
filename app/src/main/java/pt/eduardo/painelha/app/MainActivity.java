@@ -24,6 +24,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import pt.eduardo.painelha.core.Backoff;
+import pt.eduardo.painelha.core.EdgeSwipeDetector;
 import pt.eduardo.painelha.core.BurnInShifter;
 import pt.eduardo.painelha.core.Config;
 import pt.eduardo.painelha.core.ThemeDecider;
@@ -74,6 +75,8 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(errorView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        battery = new BatteryPanel(this);
+        root.addView(battery, BatteryPanel.layoutParams(this));
         blackout = new View(this);
         blackout.setBackgroundColor(Color.BLACK);
         blackout.setVisibility(View.GONE);
@@ -85,6 +88,7 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
         screen = new ScreenController(this, brightness, blackout);
         brightness.start();
         screen.start();
+        battery.start();
 
         dark = ThemeDecider.isDark(config.tema(), -1f, false);
         applyConfig(config);
@@ -141,6 +145,7 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
     /** Aplica uma configuração nova (chamado ao arrancar e quando o config.json muda). */
     public void applyConfig(Config c) {
         config = c;
+        battery.setCloseAfterSeconds(c.bateriaFecharAposSegundos());
         if (!c.url().equals(loadedUrl)) {
             loadedUrl = c.url();
             web.loadUrl(loadedUrl);
@@ -195,6 +200,7 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
         if (screen != null) screen.onUserTouch();
+        if (handleBatteryGesture(ev)) return true;
         float corner = EXIT_CORNER_DP * getResources().getDisplayMetrics().density;
         int action = ev.getActionMasked();
         if (action == android.view.MotionEvent.ACTION_DOWN && ev.getX() < corner && ev.getY() < corner) {
@@ -208,6 +214,46 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
             ui.removeCallbacks(exitGesture);
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    private static final int EDGE_DP = 28;
+    private BatteryPanel battery;
+    private EdgeSwipeDetector edgeSwipe;
+    private boolean edgeConsuming;
+    private float panelDownX;
+    private boolean panelDownInside;
+
+    /** Arrastar da borda direita abre o painel da bateria; com ele aberto, os toques são dele. */
+    private boolean handleBatteryGesture(android.view.MotionEvent ev) {
+        if (battery == null) return false;
+        int action = ev.getActionMasked();
+        if (battery.isShowing()) {
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                panelDownX = ev.getX();
+                panelDownInside = ev.getX() >= battery.getLeft() && ev.getX() <= battery.getRight()
+                        && ev.getY() >= battery.getTop() && ev.getY() <= battery.getBottom();
+                if (panelDownInside) battery.touched(); else battery.hide();
+            } else if (action == android.view.MotionEvent.ACTION_MOVE && panelDownInside
+                    && ev.getX() - panelDownX > root.getWidth() * 0.15f) {
+                panelDownInside = false;
+                battery.hide();
+            }
+            return true;
+        }
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            float density = getResources().getDisplayMetrics().density;
+            edgeSwipe = new EdgeSwipeDetector(root.getWidth(), root.getHeight(),
+                    Math.round(EDGE_DP * density), Math.round(root.getWidth() * 0.15f));
+            edgeConsuming = edgeSwipe.onDown(ev.getX(), ev.getY());
+            return edgeConsuming;
+        }
+        if (!edgeConsuming) return false;
+        if (action == android.view.MotionEvent.ACTION_MOVE && edgeSwipe.onMove(ev.getX())) {
+            battery.show();
+        } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+            edgeConsuming = false;
+        }
+        return true;
     }
 
     private final Runnable exitGesture = new Runnable() {
@@ -331,6 +377,7 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
     protected void onDestroy() {
         unregisterReceiver(connectivityReceiver);
         screen.stop();
+        battery.stop();
         brightness.stop();
         repo.stop();
         ui.removeCallbacksAndMessages(null);

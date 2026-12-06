@@ -143,6 +143,29 @@ Resto do menu:
 - "sair do modo painel" (abre as Definições do Android);
 - "remover administrador" (necessário antes de desinstalar a app, porque o Android não deixa desinstalar um administrador ativo).
 
+### 6.4 Painel da bateria (v0.4.0)
+
+Para abrir, arrasta-se o dedo da borda direita (28 dp, no terço do meio da altura) para dentro, pelo menos 15 % da
+largura. Esse toque não chega ao dashboard.
+
+O painel aparece ao centro, escuro, e mostra:
+- a percentagem e o estado (a carregar com a origem / a descarregar / cheia);
+- a corrente em mA;
+- o tempo até cheia ou até acabar;
+- a temperatura (aviso a partir de 45 °C), a tensão e a capacidade.
+
+A corrente vem de `BATTERY_PROPERTY_CURRENT_NOW`, ou em alternativa de `/sys/class/power_supply/battery/current_now`.
+Valores acima de 10 000 são tratados como µA. Se for 0 ou indisponível, aparece "—".
+
+A capacidade vem do PowerProfile (valor de fábrica). Se não estiver disponível, calcula-se a partir de CHARGE_COUNTER e
+da percentagem.
+
+A estimativa usa a corrente e a capacidade. Se não houver corrente, usa a velocidade da percentagem numa janela de
+30 min, com pelo menos 5 min de dados e alguma variação; até lá, aparece "a calcular…".
+
+O painel fecha com um toque fora, com um arrasto para a direita, ou ao fim de `bateria.fechar_apos_segundos`
+(15 s por defeito; mínimo 3).
+
 ## 7. Restrições técnicas
 
 - Android mínimo 6.0 (API 23). Deve funcionar também no 7.1.

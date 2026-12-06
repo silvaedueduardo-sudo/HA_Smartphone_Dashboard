@@ -95,6 +95,16 @@ public class ConfigParserTest {
     }
 
     @Test
+    public void batteryPanelCloseSeconds() {
+        assertEquals(15, ConfigParser.parse("{}", "X").config().bateriaFecharAposSegundos());
+        assertEquals(30, ConfigParser.parse("{\"bateria\":{\"fechar_apos_segundos\":30}}", "X")
+                .config().bateriaFecharAposSegundos());
+        ParseResult tooSmall = ConfigParser.parse("{\"bateria\":{\"fechar_apos_segundos\":1}}", "X");
+        assertEquals(15, tooSmall.config().bateriaFecharAposSegundos());
+        assertEquals(1, tooSmall.errors().size());
+    }
+
+    @Test
     public void localOverridesWinOverFileAndDevice() {
         String file = "{\"apagar_apos_segundos\":60,\"proximidade\":{\"ativo\":false},"
                 + "\"dispositivos\":{\"ZTE BLADE A512\":{\"apagar_apos_segundos\":90}}}";

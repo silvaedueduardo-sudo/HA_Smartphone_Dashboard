@@ -101,6 +101,9 @@ public final class ConfigParser {
         c.proximidadeModo = proximidade.choice("modo", c.proximidadeModo, new String[] {"acenar", "tapado"},
                 new ProximityMode[] {ProximityMode.WAVE, ProximityMode.COVER});
 
+        Reader bateria = r.child("bateria");
+        c.bateriaFecharAposSegundos = bateria.integer("fechar_apos_segundos", c.bateriaFecharAposSegundos, 3);
+
         return new ParseResult(true, c, errors);
     }
 

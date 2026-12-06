@@ -29,6 +29,7 @@ public final class Config {
     boolean proximidadeAtivo = false;
     ProximityMode proximidadeModo = ProximityMode.WAVE;
     int apagarAposSegundos = 0;
+    int bateriaFecharAposSegundos = 15;
     String pin = "1234";
     int releituraSegundos = 60;
 
@@ -55,6 +56,8 @@ public final class Config {
     public ProximityMode proximidadeModo() { return proximidadeModo; }
     /** Segundos sem toques até apagar o ecrã; 0 = nunca (sempre ligado). */
     public int apagarAposSegundos() { return apagarAposSegundos; }
+    /** Segundos até o painel da bateria fechar sozinho. */
+    public int bateriaFecharAposSegundos() { return bateriaFecharAposSegundos; }
     public String pin() { return pin; }
     public int releituraSegundos() { return releituraSegundos; }
 
@@ -78,6 +81,7 @@ public final class Config {
                 && antiQueimaPixeis == c.antiQueimaPixeis && antiQueimaMinutos == c.antiQueimaMinutos
                 && proximidadeAtivo == c.proximidadeAtivo && proximidadeModo == c.proximidadeModo
                 && apagarAposSegundos == c.apagarAposSegundos
+                && bateriaFecharAposSegundos == c.bateriaFecharAposSegundos
                 && pin.equals(c.pin) && releituraSegundos == c.releituraSegundos;
     }
 

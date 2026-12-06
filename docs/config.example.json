@@ -17,6 +17,7 @@
   "anti_queima": { "ativo": true, "pixeis": 8, "minutos": 2 },
   "apagar_apos_segundos": 0,
   "proximidade": { "ativo": false, "modo": "acenar" },
+  "bateria": { "fechar_apos_segundos": 15 },
   "pin": "1234",
   "dispositivos": {
     "ZTE BLADE A512": { "brilho": { "curva": [[0, 8], [100, 45], [1000, 100]] } },
