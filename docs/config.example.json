@@ -1,0 +1,26 @@
+{
+  "versao": 1,
+  "url": "http://192.168.1.134:8123/lovelace/painel",
+  "ecra": "auto",
+  "tema": "escuro",
+  "recarregar_horas": 12,
+  "brilho": {
+    "automatico": true,
+    "curva": [[0, 5], [10, 15], [100, 40], [500, 80], [2000, 100]],
+    "fixo": 60
+  },
+  "horario": {
+    "ativo": true,
+    "desligado": [{ "de": "23:30", "ate": "07:00", "dias": "todos" }],
+    "acordar_toque_minutos": 2
+  },
+  "anti_queima": { "ativo": true, "pixeis": 8, "minutos": 2 },
+  "sempre_ligado": true,
+  "desligar_sem_toque_minutos": 5,
+  "proximidade": { "ativo": false, "modo": "acenar" },
+  "pin": "1234",
+  "dispositivos": {
+    "ZTE BLADE A512": { "brilho": { "curva": [[0, 8], [100, 45], [1000, 100]] } },
+    "SM-J510FN": {}
+  }
+}

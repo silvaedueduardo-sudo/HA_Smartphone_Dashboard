@@ -31,7 +31,17 @@ import pt.eduardo.painelha.core.ThemeDecider;
 /** Painel: dashboard do HA em ecrã inteiro, com configuração remota, tema e recuperação de falhas. */
 public class MainActivity extends Activity implements ConfigRepository.Listener {
 
+    private static java.lang.ref.WeakReference<MainActivity> instance = new java.lang.ref.WeakReference<>(null);
+
+    /** A instância ativa do painel (usada pelo menu). */
+    public static MainActivity current() {
+        return instance.get();
+    }
+
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private static final float EXIT_CORNER_DP = 80f;
+    private static final long EXIT_HOLD_MS = 5000L;
+    private boolean exitArmed;
 
     private ConfigRepository repo;
     private Config config;
@@ -52,6 +62,7 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        instance = new java.lang.ref.WeakReference<>(this);
         repo = new ConfigRepository(this);
         config = repo.current();
 
@@ -184,8 +195,30 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
         if (screen != null) screen.onUserTouch();
+        float corner = EXIT_CORNER_DP * getResources().getDisplayMetrics().density;
+        int action = ev.getActionMasked();
+        if (action == android.view.MotionEvent.ACTION_DOWN && ev.getX() < corner && ev.getY() < corner) {
+            exitArmed = true;
+            ui.postDelayed(exitGesture, EXIT_HOLD_MS);
+        } else if (exitArmed && (action == android.view.MotionEvent.ACTION_UP
+                || action == android.view.MotionEvent.ACTION_CANCEL
+                || action == android.view.MotionEvent.ACTION_POINTER_DOWN
+                || (action == android.view.MotionEvent.ACTION_MOVE && (ev.getX() > corner || ev.getY() > corner)))) {
+            exitArmed = false;
+            ui.removeCallbacks(exitGesture);
+        }
         return super.dispatchTouchEvent(ev);
     }
+
+    private final Runnable exitGesture = new Runnable() {
+        @Override
+        public void run() {
+            if (exitArmed) {
+                exitArmed = false;
+                PinDialog.show(MainActivity.this);
+            }
+        }
+    };
 
     @Override
     protected void onNewIntent(Intent intent) {

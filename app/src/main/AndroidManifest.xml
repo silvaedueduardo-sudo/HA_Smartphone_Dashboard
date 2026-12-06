@@ -28,6 +28,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".app.SettingsActivity"
+            android:exported="false"
+            android:label="Menu do painel" />
+
         <receiver
             android:name=".app.AdminReceiver"
             android:exported="true"
