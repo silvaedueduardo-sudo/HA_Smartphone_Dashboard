@@ -57,8 +57,9 @@ Ambos já têm debloat feito e acesso por adb a partir do PC do Eduardo.
 - No dashboard do HA, o tema é aplicado pela preferência de tema que o próprio HA guarda no browser (a mesma que se escolhe no Perfil do HA, em "este dispositivo"). A app escreve essa preferência antes de carregar a página e recarrega-a quando o tema muda.
 - Os ecrãs da própria app (erro de ligação, menu, diagnóstico) seguem o mesmo tema.
 
-### 5.2 Ecrã sempre ligado
-- Enquanto está "ligado", a app impede o ecrã de apagar (sem depender das definições do Android).
+### 5.2 Ecrã sempre ligado (opcional)
+- `sempre_ligado: true` (por defeito): enquanto está "ligado", a app impede o ecrã de apagar (sem depender das definições do Android).
+- `sempre_ligado: false`: o ecrã apaga ao fim de `desligar_sem_toque_minutos` (por defeito 5) sem toques. Volta a ligar com o botão de ligar ou com um aceno no sensor de proximidade (5.7).
 - A rede Wi-Fi mantém-se ativa com o ecrã apagado, para o painel voltar logo atualizado.
 
 ### 5.3 Brilho automático
@@ -83,7 +84,9 @@ Ambos já têm debloat feito e acesso por adb a partir do PC do Eduardo.
 - Opcional: ao entrar no período "desligado" não é preciso; ao ligar, recomeça.
 
 ### 5.7 Proximidade (opcional, desligada por defeito)
-- Se ativa: enquanto o sensor de proximidade estiver tapado, o ecrã fica desligado. Ao destapar, liga (salvo se o horário disser que está desligado).
+- `modo: "acenar"` (por defeito): passar a mão por cima do sensor (tapar e destapar em menos de 1,5 s) alterna o ecrã: se está apagado, liga; se está ligado, apaga. Um ecrã ligado por aceno durante o período desligado do horário, ou com `sempre_ligado: false`, volta a apagar ao fim do tempo sem toques. Um ecrã apagado por aceno fica apagado até ao próximo aceno, toque no botão de ligar, ou mudança de período do horário.
+- `modo: "tapado"`: enquanto o sensor estiver tapado, o ecrã fica desligado; ao destapar, liga (salvo se o horário ou o tempo sem toques disserem que está desligado). É o comportamento do telemóvel nas chamadas.
+- Para o sensor continuar a responder com o ecrã apagado, a app mantém o processador acordado enquanto a proximidade estiver ativa. Com o telemóvel sempre na corrente, o gasto é aceitável.
 
 ### 5.8 Arranque e modo quiosque
 - A app regista-se como **ecrã principal (launcher)**. Definida assim, arranca quando o telemóvel liga, e o botão "home" volta sempre a ela.
@@ -116,7 +119,9 @@ Ambos já têm debloat feito e acesso por adb a partir do PC do Eduardo.
     "acordar_toque_minutos": 2
   },
   "anti_queima": { "ativo": true, "pixeis": 8, "minutos": 2 },
-  "proximidade": { "ativo": false },
+  "sempre_ligado": true,
+  "desligar_sem_toque_minutos": 5,
+  "proximidade": { "ativo": false, "modo": "acenar" },
   "pin": "1234",
   "dispositivos": {
     "ZTE BLADE A512": { "brilho": { "curva": [[0, 8], [100, 45], [1000, 100]] } },
