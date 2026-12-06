@@ -14,7 +14,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
-import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -39,6 +38,9 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
     private WebView web;
     private ErrorView errorView;
     private FrameLayout root;
+    private View blackout;
+    private BrightnessController brightness;
+    private ScreenController screen;
 
     private String loadedUrl;
     private boolean dark;
@@ -61,7 +63,17 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(errorView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        blackout = new View(this);
+        blackout.setBackgroundColor(Color.BLACK);
+        blackout.setVisibility(View.GONE);
+        root.addView(blackout, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+
+        brightness = new BrightnessController(this);
+        screen = new ScreenController(this, brightness, blackout);
+        brightness.start();
+        screen.start();
 
         dark = ThemeDecider.isDark(config.tema(), -1f, false);
         applyConfig(config);
@@ -134,7 +146,8 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
             web.setTranslationY(0);
         }
         setDark(ThemeDecider.isDark(c.tema(), -1f, dark));
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        brightness.apply(c);
+        screen.apply(c);
     }
 
     /** Muda o tema do dashboard e dos ecrãs da app. */
@@ -158,6 +171,26 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
 
     public ConfigRepository repository() {
         return repo;
+    }
+
+    public BrightnessController brightness() {
+        return brightness;
+    }
+
+    public ScreenController screen() {
+        return screen;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (screen != null) screen.onUserTouch();
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (screen != null) screen.evaluate();
     }
 
     @Override
@@ -264,6 +297,8 @@ public class MainActivity extends Activity implements ConfigRepository.Listener 
     @Override
     protected void onDestroy() {
         unregisterReceiver(connectivityReceiver);
+        screen.stop();
+        brightness.stop();
         repo.stop();
         ui.removeCallbacksAndMessages(null);
         web.destroy();

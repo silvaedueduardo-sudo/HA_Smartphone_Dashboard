@@ -1,0 +1,286 @@
+package pt.eduardo.painelha.app;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.app.admin.DevicePolicyManager;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.net.wifi.WifiManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.WindowManager;
+
+import java.util.Calendar;
+
+import pt.eduardo.painelha.core.Config;
+import pt.eduardo.painelha.core.ProximityMode;
+import pt.eduardo.painelha.core.Schedule;
+import pt.eduardo.painelha.core.ScreenDecider;
+import pt.eduardo.painelha.core.WaveDetector;
+
+/**
+ * Liga e desliga o ecrã: horário, campo "ecra", tempo sem toques, proximidade
+ * (acenar ou tapado) e o botão de ligar. Desligar é real com administrador do
+ * dispositivo; sem ele, é um ecrã preto com o brilho no mínimo.
+ */
+public final class ScreenController implements SensorEventListener {
+
+    private static final long TICK_MS = 15_000L;
+
+    private final MainActivity activity;
+    private final BrightnessController brightness;
+    private final View blackout;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final PowerManager power;
+    private final DevicePolicyManager dpm;
+    private final ComponentName admin;
+    private final SensorManager sensors;
+    private final WifiManager.WifiLock wifiLock;
+    private final PowerManager.WakeLock cpuLock;
+    private final WaveDetector wave = new WaveDetector();
+
+    private Config config;
+    private Boolean userOverride;
+    private boolean coverCovered;
+    private boolean lastScheduleOff;
+    private boolean scheduleInitialized;
+    private long lastTouchMillis = SystemClock.elapsedRealtime();
+    private boolean softOff;
+    private boolean proximityRegistered;
+    private boolean wanted = true;
+
+    public ScreenController(MainActivity activity, BrightnessController brightness, View blackout) {
+        this.activity = activity;
+        this.brightness = brightness;
+        this.blackout = blackout;
+        Context app = activity.getApplicationContext();
+        power = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+        dpm = (DevicePolicyManager) app.getSystemService(Context.DEVICE_POLICY_SERVICE);
+        admin = new ComponentName(app, AdminReceiver.class);
+        sensors = (SensorManager) app.getSystemService(Context.SENSOR_SERVICE);
+        WifiManager wifi = (WifiManager) app.getSystemService(Context.WIFI_SERVICE);
+        wifiLock = wifi == null ? null : wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "painel:wifi");
+        cpuLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "painel:proximidade");
+
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+    }
+
+    public void start() {
+        if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        activity.registerReceiver(screenReceiver, f);
+        ui.post(tick);
+    }
+
+    public void stop() {
+        ui.removeCallbacks(tick);
+        activity.unregisterReceiver(screenReceiver);
+        unregisterProximity();
+        if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+    }
+
+    public void apply(Config c) {
+        config = c;
+        if (c.proximidadeAtivo()) {
+            registerProximity();
+        } else {
+            unregisterProximity();
+            coverCovered = false;
+        }
+        evaluate();
+    }
+
+    /** Chamado em cada toque no ecrã. */
+    public void onUserTouch() {
+        lastTouchMillis = SystemClock.elapsedRealtime();
+        if (softOff) {
+            userOverride = Boolean.TRUE;
+            evaluate();
+        }
+    }
+
+    public boolean isAdminActive() {
+        return dpm != null && dpm.isAdminActive(admin);
+    }
+
+    public Intent adminRequestIntent() {
+        Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+        i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin);
+        i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "Permite ao Painel HA apagar o ecrã a sério nas horas do horário.");
+        return i;
+    }
+
+    public void removeAdmin() {
+        if (isAdminActive()) dpm.removeActiveAdmin(admin);
+    }
+
+    public String stateSummary() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Ecrã: ").append(wanted ? "ligado" : "desligado");
+        if (softOff) sb.append(" (ecrã preto: falta o administrador)");
+        sb.append("\nHorário: ").append(lastScheduleOff ? "período desligado" : "período ligado");
+        sb.append("\nEscolha manual: ").append(userOverride == null ? "nenhuma"
+                : (userOverride ? "ligar" : "desligar"));
+        if (config != null && config.proximidadeAtivo()) {
+            sb.append("\nProximidade: ").append(config.proximidadeModo() == ProximityMode.WAVE ? "acenar" : "tapado")
+                    .append(proximityRegistered ? "" : " (sem sensor)");
+        }
+        return sb.toString();
+    }
+
+    /** Recalcula se o ecrã deve estar ligado e age em conformidade. */
+    public void evaluate() {
+        if (config == null) return;
+        Calendar now = Calendar.getInstance();
+        int dow = now.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY ? 7 : now.get(Calendar.DAY_OF_WEEK) - 1;
+        int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        boolean scheduleOff = config.horarioAtivo() && Schedule.isOff(config.periodos(), dow, minute);
+
+        if (!scheduleInitialized || scheduleOff != lastScheduleOff) {
+            userOverride = null;
+            lastScheduleOff = scheduleOff;
+            scheduleInitialized = true;
+        }
+
+        long idleMs = SystemClock.elapsedRealtime() - lastTouchMillis;
+        if (Boolean.TRUE.equals(userOverride)) {
+            int limit = scheduleOff ? config.acordarToqueMinutos()
+                    : (config.sempreLigado() ? -1 : config.desligarSemToqueMinutos());
+            if (limit < 0 || idleMs >= limit * 60_000L) userOverride = null;
+        }
+        boolean idleExpired = !config.sempreLigado() && idleMs >= config.desligarSemToqueMinutos() * 60_000L;
+        boolean covered = config.proximidadeAtivo() && config.proximidadeModo() == ProximityMode.COVER && coverCovered;
+
+        boolean want = ScreenDecider.shouldBeOn(config.ecra(), scheduleOff, covered, userOverride, idleExpired);
+        if (want) {
+            turnOn();
+        } else {
+            turnOff();
+        }
+        scheduleAlarm(dow, minute);
+    }
+
+    private void turnOn() {
+        wanted = true;
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (softOff) {
+            softOff = false;
+            blackout.setVisibility(View.GONE);
+            brightness.setForcedMinimum(false);
+        }
+        if (!power.isInteractive()) {
+            PowerManager.WakeLock wl = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                    | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE, "painel:acordar");
+            wl.acquire(3000);
+        }
+    }
+
+    private void turnOff() {
+        wanted = false;
+        activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (!power.isInteractive()) return;
+        if (isAdminActive()) {
+            if (softOff) {
+                softOff = false;
+                blackout.setVisibility(View.GONE);
+                brightness.setForcedMinimum(false);
+            }
+            dpm.lockNow();
+        } else if (!softOff) {
+            softOff = true;
+            blackout.setVisibility(View.VISIBLE);
+            brightness.setForcedMinimum(true);
+        }
+    }
+
+    private void scheduleAlarm(int dow, int minute) {
+        AlarmManager alarms = (AlarmManager) activity.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent pi = PendingIntent.getActivity(activity, 1,
+                new Intent(activity, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        alarms.cancel(pi);
+        if (config == null || !config.horarioAtivo()) return;
+        int minutes = Schedule.minutesUntilNextChange(config.periodos(), dow, minute);
+        if (minutes < 0) return;
+        Calendar at = Calendar.getInstance();
+        at.set(Calendar.SECOND, 0);
+        at.set(Calendar.MILLISECOND, 0);
+        at.add(Calendar.MINUTE, minutes);
+        alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.getTimeInMillis() + 2000, pi);
+    }
+
+    private void registerProximity() {
+        if (proximityRegistered || sensors == null) return;
+        Sensor s = sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY, true);
+        if (s == null) s = sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        if (s == null) return;
+        sensors.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
+        proximityRegistered = true;
+        if (!cpuLock.isHeld()) cpuLock.acquire();
+    }
+
+    private void unregisterProximity() {
+        if (!proximityRegistered) return;
+        sensors.unregisterListener(this);
+        proximityRegistered = false;
+        if (cpuLock.isHeld()) cpuLock.release();
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (config == null) return;
+        boolean covered = event.values[0] < event.sensor.getMaximumRange();
+        if (config.proximidadeModo() == ProximityMode.COVER) {
+            coverCovered = covered;
+            if (!covered) lastTouchMillis = SystemClock.elapsedRealtime();
+            evaluate();
+        } else if (wave.onProximity(covered, SystemClock.elapsedRealtime())) {
+            boolean onNow = wanted && power.isInteractive() && !softOff;
+            userOverride = onNow ? Boolean.FALSE : Boolean.TRUE;
+            lastTouchMillis = SystemClock.elapsedRealtime();
+            evaluate();
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) && !wanted) {
+                // Ligado pelo botão de ligar durante um período desligado.
+                userOverride = Boolean.TRUE;
+                lastTouchMillis = SystemClock.elapsedRealtime();
+                evaluate();
+            } else if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) && wanted) {
+                // Desligado pelo botão de ligar: a app só apaga quando "wanted" é falso,
+                // por isso isto foi o utilizador. Respeita até ao próximo aceno/botão/período.
+                userOverride = Boolean.FALSE;
+                evaluate();
+            }
+        }
+    };
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            evaluate();
+            ui.postDelayed(this, TICK_MS);
+        }
+    };
+}
