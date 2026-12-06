@@ -28,7 +28,8 @@ jobs:
             echo "::error::Falta o segredo KEYSTORE_BASE64 (ver painel-ha-chave/LEIA-ME.txt)."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/painelha.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/painelha.jks"
+          echo "Chave: $(sha256sum "$RUNNER_TEMP/painelha.jks" | cut -c1-16) (esperado ce8dbe43887a03c5)"
 
       - name: Testes e compilação
         env:
@@ -37,6 +38,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          strip() { printf '%s' "$1" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+          export KEYSTORE_PASSWORD="$(strip "$KEYSTORE_PASSWORD")"
+          export KEY_PASSWORD="$(strip "$KEY_PASSWORD")"
+          export KEY_ALIAS="$(strip "$KEY_ALIAS")"
+          echo "Tamanhos: password=${#KEYSTORE_PASSWORD} key_password=${#KEY_PASSWORD} alias=${#KEY_ALIAS}"
+          if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null; then
+            echo "::error::A chave não abre com KEYSTORE_PASSWORD/KEY_ALIAS. Confirme os segredos (ver painel-ha-chave/LEIA-ME.txt)."
+            exit 1
+          fi
           chmod +x gradlew
           ./gradlew --no-daemon testReleaseUnitTest assembleRelease
           cp app/build/outputs/apk/release/app-release.apk painel-ha.apk
