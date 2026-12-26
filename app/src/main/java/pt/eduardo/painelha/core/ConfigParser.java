@@ -101,6 +101,12 @@ public final class ConfigParser {
         c.proximidadeModo = proximidade.choice("modo", c.proximidadeModo, new String[] {"acenar", "tapado"},
                 new ProximityMode[] {ProximityMode.WAVE, ProximityMode.COVER});
 
+        Reader movimento = r.child("movimento");
+        c.movimentoAtivo = movimento.bool("ativo", c.movimentoAtivo);
+        c.movimentoSensibilidade = movimento.choice("sensibilidade", c.movimentoSensibilidade,
+                new String[] {"baixa", "media", "alta"},
+                new MotionSensitivity[] {MotionSensitivity.LOW, MotionSensitivity.MEDIUM, MotionSensitivity.HIGH});
+
         Reader bateria = r.child("bateria");
         c.bateriaFecharAposSegundos = bateria.integer("fechar_apos_segundos", c.bateriaFecharAposSegundos, 3);
 

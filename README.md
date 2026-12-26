@@ -66,6 +66,8 @@ campos que quer mudar; os outros ficam com o valor por defeito.
 | `anti_queima.minutos` | `2` | Intervalo entre deslocamentos (1 px de cada vez) |
 | `proximidade.ativo` | `false` | Usa o sensor de proximidade |
 | `proximidade.modo` | `"acenar"` | `"acenar"`: passar a mão (menos de 1,5 s) liga/desliga o ecrã. `"tapado"`: apagado enquanto o sensor estiver tapado |
+| `movimento.ativo` | `false` | Liga o ecrã quando a câmara da frente vê movimento; precisa de `apagar_apos_segundos` maior que 0 e da permissão da câmara |
+| `movimento.sensibilidade` | `"media"` | `"baixa"`, `"media"` ou `"alta"` |
 | `bateria.fechar_apos_segundos` | `15` | O painel da bateria fecha sozinho ao fim de X segundos (mínimo 3) |
 | `pin` | `"1234"` | PIN para abrir o menu do painel |
 | `dispositivos` | — | Afinações por telemóvel, pelo nome do modelo (ex. `"ZTE BLADE A512"`, `"SM-J510FN"`). O que estiver lá sobrepõe-se ao resto |
@@ -113,3 +115,14 @@ Para fechar, toca fora do painel ou arrasta-o para a direita. Também fecha sozi
 
 A estimativa usa a corrente e a capacidade da bateria. Se o telemóvel não der a corrente, a app usa a velocidade a que a
 percentagem mudou nos últimos 30 minutos. Nesse caso mostra "a calcular…" nos primeiros minutos.
+
+## Ligar o ecrã com movimento
+
+No menu, em **Neste telemóvel**, marca "Ligar o ecrã quando alguém passa", guarda e aceita a permissão da câmara.
+O ecrã apaga-se depois de X segundos sem toques nem movimento e volta a ligar quando alguém passa.
+
+- As imagens não são guardadas nem enviadas: a app só compara o brilho de 16x12 quadrados, cerca de 3 vezes por segundo.
+- Às escuras a câmara não vê; usa um toque no botão de ligar ou o aceno.
+- Se apagares o ecrã à mão, só volta a ligar depois de a sala estar parada 30 segundos e alguém voltar a passar.
+- Não liga durante o horário desligado. A câmara pausa se a bateria chegar aos 45 °C.
+- O **Diagnóstico** mostra ao vivo há quantos segundos viu movimento.

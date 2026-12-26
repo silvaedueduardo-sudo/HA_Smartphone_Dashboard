@@ -95,6 +95,19 @@ public class ConfigParserTest {
     }
 
     @Test
+    public void motionSettings() {
+        Config d = ConfigParser.parse("{}", "X").config();
+        assertEquals(false, d.movimentoAtivo());
+        assertEquals(MotionSensitivity.MEDIUM, d.movimentoSensibilidade());
+        Config c = ConfigParser.parse("{\"movimento\":{\"ativo\":true,\"sensibilidade\":\"alta\"}}", "X").config();
+        assertEquals(true, c.movimentoAtivo());
+        assertEquals(MotionSensitivity.HIGH, c.movimentoSensibilidade());
+        ParseResult bad = ConfigParser.parse("{\"movimento\":{\"sensibilidade\":\"muita\"}}", "X");
+        assertEquals(MotionSensitivity.MEDIUM, bad.config().movimentoSensibilidade());
+        assertEquals(1, bad.errors().size());
+    }
+
+    @Test
     public void batteryPanelCloseSeconds() {
         assertEquals(15, ConfigParser.parse("{}", "X").config().bateriaFecharAposSegundos());
         assertEquals(30, ConfigParser.parse("{\"bateria\":{\"fechar_apos_segundos\":30}}", "X")

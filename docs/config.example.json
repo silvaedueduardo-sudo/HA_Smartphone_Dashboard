@@ -17,6 +17,7 @@
   "anti_queima": { "ativo": true, "pixeis": 8, "minutos": 2 },
   "apagar_apos_segundos": 0,
   "proximidade": { "ativo": false, "modo": "acenar" },
+  "movimento": { "ativo": false, "sensibilidade": "media" },
   "bateria": { "fechar_apos_segundos": 15 },
   "pin": "1234",
   "dispositivos": {

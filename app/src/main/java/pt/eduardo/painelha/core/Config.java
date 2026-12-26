@@ -28,6 +28,8 @@ public final class Config {
     int antiQueimaMinutos = 2;
     boolean proximidadeAtivo = false;
     ProximityMode proximidadeModo = ProximityMode.WAVE;
+    boolean movimentoAtivo = false;
+    MotionSensitivity movimentoSensibilidade = MotionSensitivity.MEDIUM;
     int apagarAposSegundos = 0;
     int bateriaFecharAposSegundos = 15;
     String pin = "1234";
@@ -54,6 +56,9 @@ public final class Config {
     public int antiQueimaMinutos() { return antiQueimaMinutos; }
     public boolean proximidadeAtivo() { return proximidadeAtivo; }
     public ProximityMode proximidadeModo() { return proximidadeModo; }
+    /** Liga o ecrã quando a câmara da frente vê movimento. */
+    public boolean movimentoAtivo() { return movimentoAtivo; }
+    public MotionSensitivity movimentoSensibilidade() { return movimentoSensibilidade; }
     /** Segundos sem toques até apagar o ecrã; 0 = nunca (sempre ligado). */
     public int apagarAposSegundos() { return apagarAposSegundos; }
     /** Segundos até o painel da bateria fechar sozinho. */
@@ -80,6 +85,7 @@ public final class Config {
                 && acordarToqueMinutos == c.acordarToqueMinutos && antiQueimaAtivo == c.antiQueimaAtivo
                 && antiQueimaPixeis == c.antiQueimaPixeis && antiQueimaMinutos == c.antiQueimaMinutos
                 && proximidadeAtivo == c.proximidadeAtivo && proximidadeModo == c.proximidadeModo
+                && movimentoAtivo == c.movimentoAtivo && movimentoSensibilidade == c.movimentoSensibilidade
                 && apagarAposSegundos == c.apagarAposSegundos
                 && bateriaFecharAposSegundos == c.bateriaFecharAposSegundos
                 && pin.equals(c.pin) && releituraSegundos == c.releituraSegundos;

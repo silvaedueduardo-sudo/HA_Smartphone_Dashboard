@@ -25,6 +25,7 @@ import java.util.Calendar;
 import pt.eduardo.painelha.core.Config;
 import pt.eduardo.painelha.core.FlapGuard;
 import pt.eduardo.painelha.core.ProximityMode;
+import pt.eduardo.painelha.core.ReturnGate;
 import pt.eduardo.painelha.core.Schedule;
 import pt.eduardo.painelha.core.ScreenDecider;
 import pt.eduardo.painelha.core.WaveDetector;
@@ -51,6 +52,9 @@ public final class ScreenController implements SensorEventListener {
     private final WaveDetector wave = new WaveDetector();
     private final FlapGuard guard = new FlapGuard(6, 30_000L, 600_000L);
     private static final long SENSOR_SETTLE_MS = 2_000L;
+    private final ReturnGate returnGate = new ReturnGate(30_000L);
+    private final MotionCamera motion;
+    private final PowerManager.WakeLock motionLock;
 
     private Config config;
     private Boolean userOverride;
@@ -75,6 +79,13 @@ public final class ScreenController implements SensorEventListener {
         WifiManager wifi = (WifiManager) app.getSystemService(Context.WIFI_SERVICE);
         wifiLock = wifi == null ? null : wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "painel:wifi");
         cpuLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "painel:proximidade");
+        motionLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "painel:movimento");
+        motion = new MotionCamera(app, new MotionCamera.Listener() {
+            @Override
+            public void onMotion() {
+                onMotionSeen();
+            }
+        });
 
         // FLAG_TURN_SCREEN_ON não fica permanente: com ele, o Android reacendia o ecrã
         // logo a seguir a cada lockNow(). Só é usado no instante em que a app acorda o ecrã.
@@ -94,6 +105,7 @@ public final class ScreenController implements SensorEventListener {
         ui.removeCallbacks(tick);
         activity.unregisterReceiver(screenReceiver);
         unregisterProximity();
+        setMotion(false);
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
     }
 
@@ -106,6 +118,29 @@ public final class ScreenController implements SensorEventListener {
             unregisterProximity();
             coverCovered = false;
         }
+        evaluate();
+    }
+
+    /** A câmara só trabalha quando há um tempo para apagar e fora do horário desligado. */
+    private void setMotion(boolean on) {
+        if (on) {
+            if (!motionLock.isHeld()) motionLock.acquire();
+            motion.start(config.movimentoSensibilidade());
+        } else if (motion.isRunning()) {
+            motion.stop();
+            if (motionLock.isHeld()) motionLock.release();
+        }
+    }
+
+    /** Alguém passou: conta como um toque e acende o ecrã, se estiver apagado. */
+    private void onMotionSeen() {
+        long now = SystemClock.elapsedRealtime();
+        if (config == null || lastScheduleOff || guard.tripped(now)) return;
+        if (Boolean.FALSE.equals(userOverride)) {
+            if (!returnGate.onMotion(now)) return;
+            userOverride = null;
+        }
+        lastTouchMillis = now;
         evaluate();
     }
 
@@ -149,6 +184,11 @@ public final class ScreenController implements SensorEventListener {
             sb.append("\nProximidade: ").append(config.proximidadeModo() == ProximityMode.WAVE ? "acenar" : "tapado")
                     .append(proximityRegistered ? "" : " (sem sensor)");
         }
+        if (config != null && config.movimentoAtivo()) {
+            sb.append("\nMovimento (câmara): ").append(config.apagarAposSegundos() == 0
+                    ? "parado, porque o ecrã nunca apaga" : lastScheduleOff
+                    ? "parado durante o horário desligado" : motion.summary());
+        }
         return sb.toString();
     }
 
@@ -166,6 +206,8 @@ public final class ScreenController implements SensorEventListener {
             lastScheduleOff = scheduleOff;
             scheduleInitialized = true;
         }
+
+        setMotion(config.movimentoAtivo() && config.apagarAposSegundos() > 0 && !scheduleOff);
 
         long idleMs = SystemClock.elapsedRealtime() - lastTouchMillis;
         long idleLimitMs = config.apagarAposSegundos() * 1000L;
@@ -276,6 +318,7 @@ public final class ScreenController implements SensorEventListener {
         } else if (wave.onProximity(covered, SystemClock.elapsedRealtime())) {
             boolean onNow = wanted && power.isInteractive() && !softOff;
             userOverride = onNow ? Boolean.FALSE : Boolean.TRUE;
+            if (onNow) returnGate.close(SystemClock.elapsedRealtime());
             lastTouchMillis = SystemClock.elapsedRealtime();
             evaluate();
         }
@@ -299,6 +342,7 @@ public final class ScreenController implements SensorEventListener {
                 // Desligado pelo botão de ligar: a app só apaga quando "wanted" é falso,
                 // por isso isto foi o utilizador. Respeita até ao próximo aceno/botão/período.
                 userOverride = Boolean.FALSE;
+                returnGate.close(now);
                 evaluate();
             }
         }
@@ -308,6 +352,7 @@ public final class ScreenController implements SensorEventListener {
     private void settle(long now) {
         settleUntil = Math.max(settleUntil, now + SENSOR_SETTLE_MS);
         wave.suppress(now, SENSOR_SETTLE_MS);
+        motion.suppress(SENSOR_SETTLE_MS + 500);
     }
 
     private final Runnable clearTurnOn = new Runnable() {

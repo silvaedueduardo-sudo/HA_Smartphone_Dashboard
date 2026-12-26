@@ -1,5 +1,6 @@
 package pt.eduardo.painelha.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Context;
@@ -13,6 +14,7 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -27,6 +29,7 @@ import java.util.Locale;
 import com.google.gson.JsonObject;
 
 import pt.eduardo.painelha.core.Config;
+import pt.eduardo.painelha.core.MotionSensitivity;
 import pt.eduardo.painelha.core.ProximityMode;
 import pt.eduardo.painelha.core.Version;
 
@@ -38,6 +41,8 @@ public class SettingsActivity extends Activity {
     private EditText urlField;
     private RadioGroup proximityGroup;
     private EditText offSecondsField;
+    private CheckBox motionBox;
+    private RadioGroup motionGroup;
     private boolean dark;
     private int fg;
 
@@ -69,7 +74,20 @@ public class SettingsActivity extends Activity {
         proximityGroup.addView(radio(3, "Tapado: apagado enquanto estiver tapado"));
         proximityGroup.check(!cfg.proximidadeAtivo() ? 1 : (cfg.proximidadeModo() == ProximityMode.WAVE ? 2 : 3));
         box.addView(proximityGroup);
-        box.addView(label("Apagar o ecrã após X segundos sem toques (0 = nunca):", 16));
+        motionBox = new CheckBox(this);
+        motionBox.setText("Ligar o ecrã quando alguém passa (câmara da frente)");
+        motionBox.setTextColor(fg);
+        motionBox.setChecked(cfg.movimentoAtivo());
+        box.addView(motionBox);
+        box.addView(label("As imagens não são guardadas nem enviadas. Às escuras não vê ninguém.", 14));
+        motionGroup = new RadioGroup(this);
+        motionGroup.addView(radio(11, "Sensibilidade baixa: só movimentos grandes ou perto"));
+        motionGroup.addView(radio(12, "Sensibilidade média"));
+        motionGroup.addView(radio(13, "Sensibilidade alta: também movimentos pequenos ou longe"));
+        motionGroup.check(cfg.movimentoSensibilidade() == MotionSensitivity.LOW ? 11
+                : cfg.movimentoSensibilidade() == MotionSensitivity.HIGH ? 13 : 12);
+        box.addView(motionGroup);
+        box.addView(label("Apagar o ecrã após X segundos sem toques nem movimento (0 = nunca):", 16));
         offSecondsField = new EditText(this);
         offSecondsField.setInputType(InputType.TYPE_CLASS_NUMBER);
         offSecondsField.setText(String.valueOf(cfg.apagarAposSegundos()));
@@ -127,7 +145,30 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
+        ui.post(live);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        ui.removeCallbacks(live);
+    }
+
+    /** Diagnóstico ao vivo, para experimentar o movimento em frente ao telemóvel. */
+    private final Runnable live = new Runnable() {
+        @Override
+        public void run() {
+            refresh();
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    /** Mexer neste menu conta como usar o painel, senão o ecrã apagava-se a meio. */
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        MainActivity m = MainActivity.current();
+        if (m != null && m.screen() != null) m.screen().onUserTouch();
     }
 
     private void refreshSoon() {
@@ -176,7 +217,20 @@ public class SettingsActivity extends Activity {
         } catch (NumberFormatException e) {
             seconds = 0;
         }
+        boolean motion = motionBox.isChecked();
+        if (motion && seconds == 0) {
+            seconds = 60;
+            offSecondsField.setText("60");
+        }
+        if (motion && !MotionCamera.allowed(this)) {
+            requestPermissions(new String[] {Manifest.permission.CAMERA}, 1);
+        }
         JsonObject local = new JsonObject();
+        JsonObject mov = new JsonObject();
+        int level = motionGroup.getCheckedRadioButtonId();
+        mov.addProperty("ativo", motion);
+        mov.addProperty("sensibilidade", level == 11 ? "baixa" : level == 13 ? "alta" : "media");
+        local.add("movimento", mov);
         local.addProperty("apagar_apos_segundos", seconds);
         JsonObject prox = new JsonObject();
         int checked = proximityGroup.getCheckedRadioButtonId();
